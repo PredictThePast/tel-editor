@@ -5,6 +5,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <signal.h>
 
 
 int cx = 0;
@@ -63,6 +64,11 @@ void getWindowSize(void) {
         screenrows = ws.ws_row;
         screencols = ws.ws_col;
     }
+}
+
+void handleSigWinch(int sig) {
+    (void)sig;          // evitar warning
+    getWindowSize();    // volta a ler ws_row/ws_col
 }
 
 void editorDrawRows(void) {
@@ -199,6 +205,7 @@ void editorScroll(void) {
 int main(void) {
     enableRawMode();
     getWindowSize();
+    signal(SIGWINCH, handleSigWinch);
 
     while (1) {
         editorScroll();
@@ -208,10 +215,10 @@ int main(void) {
         if (read(STDIN_FILENO, &c, 1) != 1)
             continue;
 
-        if (c == 'q')
+        if (c == 17)//CTRL + Q
             break;
 
-        if (c == '\x1b') {
+        if (c == '\x1b') {// Ao pressionar na seta, o terminal envia uma sequencia de 3 caracteres(ESC, [, seta(ABCD))
             char seq[2];
 
             if (read(STDIN_FILENO, &seq[0], 1) != 1) continue;
@@ -224,20 +231,30 @@ int main(void) {
                         break;
                     case 'B': // down
                         if (cy < numrows - 1) {
-                            // ainda há linhas abaixo no buffer → só desce
                             cy++;
                         } else {
-                            // estamos na última linha do buffer
-                            if ((cy - rowoff) >= screenrows - 2) {
-                                // também é a última linha visível → cria nova linha
-                                editorInsertRow(numrows, "", 0);
+                            // se já estás na última linha do buffer, só deixas descer
+                            // enquanto ainda houver espaço visível (sem criar linhas novas)
+                            if ((cy - rowoff) < screenrows - 2)
                                 cy++;
-                            } else {
-                                // ainda há espaço visível → só move o cursor
-                                cy++;
-                            }
                         }
                         break;
+                    // case 'B': // down
+                    //     if (cy < numrows - 1) {
+                    //         // ainda há linhas abaixo no buffer → só desce
+                    //         cy++;
+                    //     } else {
+                    //         // estamos na última linha do buffer
+                    //         if ((cy - rowoff) >= screenrows - 2) {
+                    //             // também é a última linha visível → cria nova linha
+                    //             editorInsertRow(numrows, "", 0);
+                    //             cy++;
+                    //         } else {
+                    //             // ainda há espaço visível → só move o cursor
+                    //             cy++;
+                    //         }
+                    //     }
+                    //     break;
                     case 'C': // right
                         if (cx < screencols - gutter_width - 1) cx++;
                         break;
